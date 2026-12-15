@@ -28,9 +28,6 @@ test("phase 5 screens", async ({ page, context }, info) => {
   await expect(page.getByText("Car loan added")).toBeVisible();
   await page.goto("/dashboard");
   await shot("dashboard", false);
-  await page.getByRole("button", { name: /Reminders/ }).first().click();
-  await shot("reminders", false);
-  await page.keyboard.press("Escape");
   await page.goto("/settings");
   await shot("settings");
   await page.goto("/data");

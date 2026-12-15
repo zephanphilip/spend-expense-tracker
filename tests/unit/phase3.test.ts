@@ -334,34 +334,3 @@ describe("recurring automation planning (idempotent)", () => {
     expect(planRecurringIncomes([{ ...t, autoRecord: false }], [], new Date(2026, 9, 7))).toEqual([]);
   });
 });
-
-describe("reminders", () => {
-  it("builds EMI, card, recurring and budget reminders within the lead time, de-duplicated per day", async () => {
-    const { buildReminders, dueForNotification, DEFAULT_REMINDER_PREFS } = await import("@/lib/finance/reminders");
-    const { budgetProgress } = await import("@/lib/finance/budget");
-    const now = new Date(2026, 9, 7, 9);
-    const fmt = (m: number) => `₹${m / 100}`;
-    const upcoming = [
-      { kind: "emi", id: "e", date: new Date(2026, 9, 8), amount: 100000, overdue: false, emi: { id: "car", name: "Car", paidCount: 4, tenureMonths: 60 } },
-      { kind: "card", id: "c", date: new Date(2026, 9, 5), amount: 500000, overdue: true, card: { id: "amex", name: "Amex" }, minimumDue: 25000 },
-      { kind: "recurring", id: "r", date: new Date(2026, 9, 20), amount: 64900, overdue: false, cycle: 2, payment: { id: "nf", name: "Netflix", cycle: 2, autoPay: false } },
-      { kind: "income", id: "i", date: new Date(2026, 9, 7), amount: 1, overdue: false },
-    ] as never[];
-    const reminders = buildReminders({
-      upcoming,
-      budget: { month: "2026-10", overall: budgetProgress(1000000, 850000), categories: [{ name: "Food", progress: budgetProgress(100000, 120000) }] },
-      prefs: DEFAULT_REMINDER_PREFS,
-      now,
-      format: fmt,
-    });
-    expect(reminders.map((r) => r.id)).toEqual(["card:amex:2026-10-05", "budget:2026-10:Food:over", "emi:car:5", "budget:2026-10:overall:warning"]);
-    expect(reminders[0].title).toBe("Amex bill overdue since 5 Oct");
-    expect(reminders[2].title).toBe("Car EMI due tomorrow");
-    // Netflix is 13 days away (> 3-day lead) and income isn't a reminder kind.
-    const off = buildReminders({ upcoming, budget: null, prefs: { ...DEFAULT_REMINDER_PREFS, enabled: { emi: false, card: true, recurring: true, budget: true } }, now, format: fmt });
-    expect(off.map((r) => r.kind)).toEqual(["card"]);
-    // Notify once per reminder per day.
-    expect(dueForNotification(reminders, { "emi:car:5": "2026-10-07" }, now).map((r) => r.id)).not.toContain("emi:car:5");
-    expect(dueForNotification(reminders, { "emi:car:5": "2026-10-06" }, now).map((r) => r.id)).toContain("emi:car:5");
-  });
-});

@@ -1,6 +1,6 @@
 import { differenceInCalendarDays } from "date-fns";
 
-import { dayInMonth } from "@/lib/months";
+import { dayInMonth, monthKey } from "@/lib/months";
 import type { Income, MonthKey, RecurringIncome } from "@/types";
 
 /** Deterministic id so a recurring income can only be recorded once per month. */
@@ -82,5 +82,56 @@ export function salaryStats(incomes: readonly Income[]): SalaryStats {
     average: months.length ? Math.round(months.reduce((s, m) => s + m.total, 0) / months.length) : 0,
     changeFromPrevious: months.length > 1 ? ratio(months[0].total, months[1].total) : null,
     growthOverall: months.length > 1 ? ratio(months[0].total, months[months.length - 1].total) : null,
+  };
+}
+
+export interface FreelanceClient {
+  /** Display name: the note as first written ("Unnamed client" when blank). */
+  name: string;
+  total: number;
+  count: number;
+}
+
+export interface FreelanceStats {
+  thisMonth: number;
+  thisYear: number;
+  /** Payments received this calendar year. */
+  countThisYear: number;
+  /** Average per month over this year's months so far (Jan → current month), in whole units. */
+  monthlyAverage: number;
+  /** This year's freelance income per client/project (from the note), biggest first. */
+  clients: FreelanceClient[];
+}
+
+/** Freelance totals by received date, in the user's local time. */
+export function freelanceStats(incomes: readonly Income[], now: Date = new Date()): FreelanceStats {
+  const month = monthKey(now);
+  const year = now.getFullYear();
+  let thisMonth = 0;
+  let thisYear = 0;
+  let countThisYear = 0;
+  const clients = new Map<string, FreelanceClient>();
+  // Oldest first, so each client keeps the name as first written.
+  const sorted = [...incomes].sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime() || a.createdAt.getTime() - b.createdAt.getTime());
+  for (const i of sorted) {
+    if (i.source !== "freelance" || i.receivedAt > now) continue;
+    if (monthKey(i.receivedAt) === month) thisMonth += i.amount;
+    if (i.receivedAt.getFullYear() !== year) continue;
+    thisYear += i.amount;
+    countThisYear += 1;
+    const name = i.note.trim();
+    const key = name.toLowerCase();
+    const c = clients.get(key) ?? { name: name || "Unnamed client", total: 0, count: 0 };
+    c.total += i.amount;
+    c.count += 1;
+    clients.set(key, c);
+  }
+  return {
+    thisMonth,
+    thisYear,
+    countThisYear,
+    // Whole currency units.
+    monthlyAverage: Math.round(thisYear / (now.getMonth() + 1) / 100) * 100,
+    clients: [...clients.values()].sort((a, b) => b.total - a.total),
   };
 }

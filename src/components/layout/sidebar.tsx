@@ -8,9 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/common/kbd";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/providers/auth-provider";
-import { ReminderBell } from "@/components/reminders/reminder-center";
 import { useExpenseSheet } from "@/providers/expense-sheet-provider";
-import { useReminderList } from "@/providers/reminders-provider";
 
 import { Logo } from "./logo";
 import { isActive, NAV_ITEMS, PLAN_ITEMS, PLAN_SECTIONS } from "./nav-items";
@@ -21,15 +19,13 @@ export function Sidebar() {
   const { openCreate } = useExpenseSheet();
   const { user, profile } = useSession();
   const name = profile?.displayName ?? user.displayName;
-  const reminders = useReminderList();
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col overflow-y-auto border-r bg-muted/30 px-4 py-6 md:flex">
-      <div className="mb-8 flex items-center justify-between px-2">
+      <div className="mb-8 flex items-center px-2">
         <Link href="/dashboard" className="outline-none">
           <Logo />
         </Link>
-        <ReminderBell reminders={reminders} className="size-9" />
       </div>
       <Button onClick={openCreate} className="mb-6 h-11 justify-between rounded-xl px-4 text-sm">
         <span className="inline-flex items-center gap-2">
@@ -67,7 +63,7 @@ export function Sidebar() {
                   <div key={section}>
                     <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground/70 uppercase">{section}</p>
                     <ul className="space-y-0.5">
-                      {PLAN_ITEMS.filter((sub) => sub.section === section).map((sub) => {
+                      {PLAN_ITEMS.filter((sub) => sub.section === section && !NAV_ITEMS.some((n) => n.href === sub.href)).map((sub) => {
                         const subActive = isActive(pathname, sub.href);
                         return (
                           <li key={sub.href}>

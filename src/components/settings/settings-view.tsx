@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { fieldA11y, FormField } from "@/components/common/form-field";
 import { PageHeader } from "@/components/common/page-header";
 import { UserAvatar } from "@/components/layout/user-avatar";
-import { ReminderSettings } from "@/components/settings/reminder-settings";
 import { QuickAddSettings } from "@/components/settings/quick-add-settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,7 +54,6 @@ export function SettingsView() {
 
       <AppearanceSection />
 
-      <ReminderSettings />
 
       <section aria-labelledby="account-title" className="space-y-3">
         <h2 id="account-title" className="text-sm font-medium text-muted-foreground">
