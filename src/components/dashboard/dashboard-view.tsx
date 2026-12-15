@@ -1,7 +1,7 @@
 "use client";
 
 import { endOfMonth, min, startOfDay, startOfMonth, subDays } from "date-fns";
-import { ArrowRight, BarChart3, Gauge, Plus, Wallet } from "lucide-react";
+import { ArrowRight, BarChart3, Gauge, Laptop, Plus, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -28,8 +28,6 @@ import { monthKey } from "@/lib/months";
 import { useSession } from "@/providers/auth-provider";
 import { useExpenseSheet } from "@/providers/expense-sheet-provider";
 import { useFinance } from "@/providers/finance-provider";
-import { useReminderList } from "@/providers/reminders-provider";
-import { ReminderBell } from "@/components/reminders/reminder-center";
 
 import { CategoryBreakdown } from "./category-breakdown";
 import { DailySpending } from "./daily-spending";
@@ -74,10 +72,9 @@ export function DashboardView() {
   const month = monthKey(now);
   const incomes = useIncomesForMonths(month, month);
   const { budgets, goals } = useFinance();
-  const reminders = useReminderList();
   const upcoming = useUpcoming(14);
   const { netWorth, hasData: hasNetWorth } = useNetWorth();
-  const [addingIncome, setAddingIncome] = useState(false);
+  const [addingIncome, setAddingIncome] = useState<false | "salary" | "freelance">(false);
 
   const monthIncome = sumAmounts((incomes.data ?? []).filter((i) => i.forMonth === month));
   const budget = budgets.data ? effectiveBudget(budgets.data, month)?.budget ?? null : null;
@@ -97,11 +94,14 @@ export function DashboardView() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setAddingIncome(true)} className="h-10 rounded-xl">
+          <Button variant="outline" onClick={() => setAddingIncome("freelance")} className="h-10 rounded-xl px-3" aria-label="Add freelance income">
+            <Laptop aria-hidden />
+            Freelance
+          </Button>
+          <Button variant="outline" onClick={() => setAddingIncome("salary")} className="h-10 rounded-xl px-3">
             <Plus aria-hidden />
             Income
           </Button>
-          <ReminderBell reminders={reminders} className="md:hidden" />
         </div>
       </header>
 
@@ -124,7 +124,7 @@ export function DashboardView() {
                   <Plus aria-hidden />
                   Add expense
                 </Button>
-                <Button variant="outline" onClick={() => setAddingIncome(true)} className="h-11 rounded-xl px-5">
+                <Button variant="outline" onClick={() => setAddingIncome("salary")} className="h-11 rounded-xl px-5">
                   Add income
                 </Button>
               </div>
@@ -233,7 +233,7 @@ export function DashboardView() {
         )
       ) : null}
 
-      <IncomeSheet open={addingIncome} onOpenChange={setAddingIncome} />
+      <IncomeSheet open={addingIncome !== false} onOpenChange={(open) => !open && setAddingIncome(false)} defaultSource={addingIncome || undefined} />
     </div>
   );
 }

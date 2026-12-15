@@ -1,5 +1,4 @@
 import {
-  Activity,
   BarChart3,
   CalendarClock,
   ChartPie,
@@ -45,20 +44,20 @@ export const PLAN_ITEMS: PlanItem[] = [
   { href: "/accounts", label: "Accounts & cards", icon: CreditCard, description: "Balances, transfers, card bills", section: "Money" },
   { href: "/investments", label: "Investments", icon: LineChart, description: "Funds, stocks, FDs, gold, crypto", section: "Money" },
   { href: "/net-worth", label: "Net worth", icon: Scale, description: "What you own minus what you owe", section: "Money" },
-  { href: "/income", label: "Income & salary", icon: Wallet, description: "Salary, freelance, recurring", section: "Plans" },
+  { href: "/income", label: "Income & freelance", icon: Wallet, description: "Salary, freelance, recurring", section: "Plans" },
   { href: "/recurring", label: "Recurring payments", icon: Repeat, description: "Rent, subscriptions, insurance", section: "Plans" },
   { href: "/emis", label: "EMIs", icon: Landmark, description: "Loans, due dates, balances", section: "Plans" },
   { href: "/wishlist", label: "Wishlist", icon: Heart, description: "Save towards things you want", section: "Plans" },
   { href: "/categories", label: "Categories", icon: Shapes, description: "Built-in and your own", section: "Setup" },
   { href: "/data", label: "Import & export", icon: FileSpreadsheet, description: "CSV import with preview, exports", section: "Setup" },
-  { href: "/settings", label: "Settings", icon: Settings, description: "Profile, reminders, appearance", section: "Setup" },
+  { href: "/settings", label: "Settings", icon: Settings, description: "Profile, currency, appearance", section: "Setup" },
 ];
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Home", icon: House },
   { href: "/expenses", label: "History", icon: ReceiptText },
-  { href: "/activities", label: "Activities", icon: Activity, matches: ["/fitness"] },
-  { href: "/plan", label: "More", icon: LayoutGrid, matches: PLAN_ITEMS.map((i) => i.href) },
+  { href: "/income", label: "Income", icon: Wallet },
+  { href: "/plan", label: "More", icon: LayoutGrid, matches: PLAN_ITEMS.map((i) => i.href).filter((h) => h !== "/income") },
 ];
 
 function matchesPath(pathname: string, href: string): boolean {

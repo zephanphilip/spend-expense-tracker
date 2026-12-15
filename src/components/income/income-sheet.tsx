@@ -234,11 +234,11 @@ function IncomeForm({ income, defaultSource = "salary", onDone }: { income: Inco
 
         <div className="space-y-1.5">
           <Label htmlFor="income-note">
-            Note <span className="font-normal text-muted-foreground">(optional)</span>
+            {source === "freelance" ? "Client or project" : "Note"} <span className="font-normal text-muted-foreground">(optional)</span>
           </Label>
           <Input
             id="income-note"
-            placeholder={isSalary ? "e.g. Acme Corp" : "What was it for?"}
+            placeholder={isSalary ? "e.g. Acme Corp" : source === "freelance" ? "e.g. Acme — website redesign" : "What was it for?"}
             maxLength={NOTE_MAX_LENGTH}
             className="h-11 rounded-xl"
             {...register("note")}
@@ -268,7 +268,7 @@ function IncomeForm({ income, defaultSource = "salary", onDone }: { income: Inco
               <SwitchField
                 id="income-repeat"
                 label="Repeats every month"
-                description={`We'll remind you each month and you can confirm it in one tap${field.value && repeatDay ? ` (around the ${format(repeatDay, "do")})` : ""}.`}
+                description={`It shows up as expected each month and you can confirm it in one tap${field.value && repeatDay ? ` (around the ${format(repeatDay, "do")})` : ""}.`}
                 checked={field.value}
                 onCheckedChange={field.onChange}
               />

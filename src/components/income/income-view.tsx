@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Repeat, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Laptop, Plus, Repeat, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/common/empty-state";
@@ -15,14 +15,14 @@ import { Button } from "@/components/ui/button";
 import { useIncomeHistory, useIncomesForMonths } from "@/hooks/use-finance-queries";
 import { sumAmounts } from "@/lib/analytics";
 import { INCOME_SOURCE_META, INCOME_SOURCES } from "@/lib/constants/income";
-import { type ExpectedIncome, pendingRecurring, salaryStats } from "@/lib/finance/income";
+import { type ExpectedIncome, freelanceStats, pendingRecurring, salaryStats } from "@/lib/finance/income";
 import { formatMoney } from "@/lib/money";
 import { formatMonth, monthKey } from "@/lib/months";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/providers/auth-provider";
 import { useFinance } from "@/providers/finance-provider";
-import type { Income, RecurringIncome } from "@/types";
+import type { Income, IncomeSource, RecurringIncome } from "@/types";
 
 import { ExpectedIncomeList } from "./expected-income-list";
 import { IncomeListItem } from "./income-list-item";
@@ -31,31 +31,34 @@ import { IncomeSourceIcon } from "./income-source-icon";
 import { RecordRecurringSheet } from "./record-recurring-sheet";
 import { RecurringIncomeSheet } from "./recurring-income-sheet";
 
-type Tab = "overview" | "salary" | "recurring";
+type Tab = "overview" | "salary" | "freelance" | "recurring";
 const PAGE = 50;
 
 export function IncomeView() {
   const [tab, setTab] = useState<Tab>("overview");
-  const [sheet, setSheet] = useState<{ open: boolean; income: Income | null }>({ open: false, income: null });
+  const [sheet, setSheet] = useState<{ open: boolean; income: Income | null; source?: IncomeSource }>({ open: false, income: null });
   const [recording, setRecording] = useState<ExpectedIncome | null>(null);
   const [recurringSheet, setRecurringSheet] = useState<{ open: boolean; template: RecurringIncome | null }>({
     open: false,
     template: null,
   });
-  const openIncome = (income: Income | null) => setSheet({ open: true, income });
+  const openIncome = (income: Income | null, source?: IncomeSource) => setSheet({ open: true, income, source });
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Income"
-        back={{ href: "/plan", label: "More" }}
         action={
-          <Button onClick={() => openIncome(null)} className="h-10 rounded-xl">
+          <Button onClick={() => openIncome(null, tab === "freelance" ? "freelance" : tab === "salary" ? "salary" : undefined)} className="h-10 rounded-xl">
             <Plus aria-hidden />
             Add
           </Button>
         }
       />
+      <Button variant="outline" onClick={() => openIncome(null, "freelance")} className="h-12 w-full justify-start rounded-2xl px-4 text-base">
+        <Laptop aria-hidden className="text-sky-600 dark:text-sky-400" />
+        Add freelance income
+      </Button>
       <Segmented<Tab>
         name="income-tab"
         label="Income view"
@@ -64,12 +67,14 @@ export function IncomeView() {
         options={[
           { value: "overview", label: "Overview" },
           { value: "salary", label: "Salary" },
+          { value: "freelance", label: "Freelance" },
           { value: "recurring", label: "Recurring" },
         ]}
       />
 
       {tab === "overview" ? <Overview onSelect={openIncome} onRecord={setRecording} /> : null}
-      {tab === "salary" ? <SalaryPanel onSelect={openIncome} onAdd={() => openIncome(null)} /> : null}
+      {tab === "salary" ? <SalaryPanel onSelect={openIncome} onAdd={() => openIncome(null, "salary")} /> : null}
+      {tab === "freelance" ? <FreelancePanel onSelect={openIncome} onAdd={() => openIncome(null, "freelance")} /> : null}
       {tab === "recurring" ? (
         <RecurringPanel
           onEdit={(template) => setRecurringSheet({ open: true, template })}
@@ -77,7 +82,7 @@ export function IncomeView() {
         />
       ) : null}
 
-      <IncomeSheet open={sheet.open} onOpenChange={(open) => setSheet((s) => ({ ...s, open }))} income={sheet.income} />
+      <IncomeSheet open={sheet.open} onOpenChange={(open) => setSheet((s) => ({ ...s, open }))} income={sheet.income} defaultSource={sheet.source} />
       <RecordRecurringSheet expected={recording} onOpenChange={(open) => !open && setRecording(null)} />
       <RecurringIncomeSheet
         open={recurringSheet.open}
@@ -171,6 +176,95 @@ function Overview({ onSelect, onRecord }: { onSelect: (i: Income) => void; onRec
           <div className="flex justify-center pt-2">
             <Button variant="outline" className="h-10 rounded-xl" onClick={() => setLimit((l) => l + PAGE)}>
               Load older income
+            </Button>
+          </div>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+function FreelancePanel({ onSelect, onAdd }: { onSelect: (i: Income) => void; onAdd: () => void }) {
+  const [limit, setLimit] = useState(PAGE * 4);
+  const history = useIncomeHistory(limit, "freelance");
+  const items = useMemo(() => history.data?.items ?? [], [history.data]);
+  const stats = useMemo(() => freelanceStats(items), [items]);
+  const groups = useMemo(() => {
+    const map = new Map<string, Income[]>();
+    for (const income of items) {
+      const key = monthKey(income.receivedAt);
+      map.set(key, [...(map.get(key) ?? []), income]);
+    }
+    return [...map.entries()];
+  }, [items]);
+
+  if (history.status === "loading") return <ExpenseListSkeleton rows={4} grouped={false} />;
+  if (history.status === "error") return <ErrorState error={history.error} onRetry={history.retry} />;
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        icon={Laptop}
+        title="Track your freelance income"
+        description="Record each client payment with the client or project name to see what you earn this month, this year and from whom."
+        action={
+          <Button onClick={onAdd} className="mt-2 h-11 rounded-xl px-5">
+            Add freelance income
+          </Button>
+        }
+      />
+    );
+  }
+  const year = new Date().getFullYear();
+  return (
+    <div className="space-y-4">
+      <dl className="grid grid-cols-2 gap-2">
+        <Stat label="This month" value={<Money amount={stats.thisMonth} />} hint={formatMonth(monthKey(new Date()))} />
+        <Stat label={`${year} so far`} value={<Money amount={stats.thisYear} />} hint={`${stats.countThisYear} payment${stats.countThisYear === 1 ? "" : "s"}`} />
+        <Stat label="Monthly average" value={<Money amount={stats.monthlyAverage} />} hint={`Jan – ${format(new Date(), "MMM")} ${year}`} />
+        <Stat label="Clients" value={stats.clients.length} hint={`in ${year}`} />
+      </dl>
+
+      {stats.clients.length ? (
+        <SectionCard id="freelance-clients" title={`By client · ${year}`}>
+          <ul className="divide-y">
+            {stats.clients.map((c) => (
+              <li key={c.name} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{c.name}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {c.count} payment{c.count === 1 ? "" : "s"}
+                  </span>
+                </span>
+                <Money amount={c.total} className="shrink-0 font-semibold text-emerald-600 dark:text-emerald-400" />
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+      ) : null}
+
+      <section aria-labelledby="freelance-history-title" className="space-y-2">
+        <h2 id="freelance-history-title" className="px-1 text-sm font-medium text-muted-foreground">
+          Freelance payments
+        </h2>
+        {groups.map(([key, list]) => (
+          <section key={key} aria-labelledby={`freelance-${key}`}>
+            <div className="flex items-center justify-between px-3 py-2 text-sm">
+              <h3 id={`freelance-${key}`} className="font-medium text-muted-foreground">
+                {formatMonth(key)}
+              </h3>
+              <Money amount={sumAmounts(list)} className="text-muted-foreground" />
+            </div>
+            <ul className="space-y-0.5">
+              {list.map((income) => (
+                <IncomeListItem key={income.id} income={income} onSelect={onSelect} />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {history.data?.hasMore ? (
+          <div className="flex justify-center pt-2">
+            <Button variant="outline" className="h-10 rounded-xl" onClick={() => setLimit((l) => l + PAGE * 4)}>
+              Load older payments
             </Button>
           </div>
         ) : null}

@@ -18,7 +18,7 @@ view and net worth.
 heatmap), rule-based insights, monthly aggregate documents for fast analytics, and CSV
 export of everything plus validated, previewed, undoable CSV import.
 **Phase 5:** installable offline PWA (iOS splash screens, shortcuts, offline shell), JSON
-backup/restore, reminders, idempotent recurring automation, App Check, security headers,
+backup/restore, freelance income tracking, idempotent recurring automation, App Check, security headers,
 staging/production configs and a full review pass.
 
 ## Run locally

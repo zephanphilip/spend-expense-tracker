@@ -4,7 +4,7 @@
  *  - Hashed build assets (/_next/static) and icons: cache-first (they're immutable).
  *  - Everything else (Firebase, APIs) is left alone; Firestore has its own offline cache.
  */
-const VERSION = "v5"; // bump when unhashed assets (icons) or the precache list change
+const VERSION = "v6"; // bump when unhashed assets (icons) or the precache list change
 const PAGE_CACHE = `ledger-pages-${VERSION}`;
 const ASSET_CACHE = `ledger-assets-${VERSION}`;
 const OFFLINE_URL = "/offline";
@@ -20,7 +20,7 @@ const PRECACHE = [
   "/plan",
   "/settings",
   "/analytics",
-  "/activities",
+  "/income",
   "/login",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
@@ -108,25 +108,4 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
-});
-
-// Reminder notifications: open (or focus) the relevant screen when tapped. Activity
-// reminders also offer a "Mark completed" action where the platform shows actions; the
-// app performs the write (it needs the signed-in session).
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  const data = event.notification.data || {};
-  const target = new URL((event.action === "complete" && data.completeUrl) || data.url || "/dashboard", self.location.origin);
-  // Only ever navigate within the app.
-  const url = target.origin === self.location.origin ? target.href : new URL("/dashboard", self.location.origin).href;
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      const existing = clients.find((c) => c.url.startsWith(self.location.origin));
-      if (existing) {
-        existing.navigate(url);
-        return existing.focus();
-      }
-      return self.clients.openWindow(url);
-    }),
-  );
 });

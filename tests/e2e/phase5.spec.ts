@@ -95,30 +95,16 @@ test("backup and restore into a fresh account, without duplicates", async ({ pag
   await expect(page.getByRole("button", { name: "Restore 0" })).toBeDisabled();
 });
 
-test("quick add deep link, keyboard help, reminders and offline banner", async ({ page, context }) => {
+test("quick add deep link, no reminders and offline banner", async ({ page, context }) => {
   await signUp(page);
   await page.goto("/dashboard?add=expense");
   await expect(page.getByRole("dialog", { name: "Add expense" })).toBeVisible();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.keyboard.press("Escape");
 
-  // EMI due tomorrow → reminder.
-  await page.goto("/emis");
-  await page.getByRole("button", { name: "Add loan" }).first().click();
-  const e = page.getByRole("dialog", { name: /Add a loan/ });
-  await e.getByLabel("Name").fill("Bike");
-  await e.getByLabel("Loan amount").fill("12000");
-  await e.getByLabel("Interest").fill("0");
-  await e.getByLabel("Tenure").fill("12");
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  await e.getByLabel("First EMI date").fill(format(tomorrow, "yyyy-MM-dd"));
-  await e.getByRole("button", { name: "Add loan" }).click();
-  await expect(page.getByText("Bike added")).toBeVisible();
-  await page.goto("/dashboard");
-  await page.getByRole("button", { name: /Reminders, \d/ }).click();
-  await expect(page.getByRole("dialog", { name: "Reminders" })).toContainText("Bike EMI due tomorrow");
-  await page.keyboard.press("Escape");
+  // Expense tracking only: no reminder bell and no Activities tab.
+  await expect(page.getByRole("button", { name: /Reminders/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Activities" })).toHaveCount(0);
 
   // Offline banner.
   await context.setOffline(true);
