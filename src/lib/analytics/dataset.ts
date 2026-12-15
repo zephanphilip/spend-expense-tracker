@@ -1,10 +1,10 @@
 import { isAfter, isBefore } from "date-fns";
 
 import { dayKey } from "@/lib/dates";
-import { NO_ACCOUNT, type Counter, type MonthlyStats } from "@/lib/stats/monthly";
+import { NO_ACCOUNT, type Counter } from "@/lib/stats/monthly";
 import type { Expense, PaymentMethod } from "@/types";
 
-import { fullMonthsIn, isMonthAligned, type Span } from "./period";
+import type { Span } from "./period";
 
 export interface AnalyticsFilters {
   categoryIds: string[];
@@ -41,8 +41,8 @@ export function matchesFilters(e: Pick<Expense, "categoryId" | "accountId" | "pa
   );
 }
 
-/** From raw expenses (filtered views, partial months). Only EXPENSE documents count. */
-export function spendFromExpenses(expenses: readonly Expense[], span: Span, filters: AnalyticsFilters = { categoryIds: [], accountIds: [], paymentMethods: [] }): SpendData {
+/** Spending in a span, straight from the expense records (the source of truth). */
+export function spendFromExpenses(expenses: readonly Expense[], span: Span, filters: AnalyticsFilters = NO_FILTERS): SpendData {
   const out = emptySpend();
   for (const e of expenses) {
     if (isBefore(e.occurredAt, span.from) || isAfter(e.occurredAt, span.to)) continue;
@@ -55,25 +55,4 @@ export function spendFromExpenses(expenses: readonly Expense[], span: Span, filt
     add(out.daily, dayKey(e.occurredAt), e.amount);
   }
   return out;
-}
-
-/** From monthly aggregates; only valid for month-aligned spans without filters. */
-export function spendFromStats(stats: readonly MonthlyStats[], span: Span): SpendData {
-  const months = new Set(fullMonthsIn(span));
-  const out = emptySpend();
-  for (const s of stats) {
-    if (!months.has(s.month)) continue;
-    out.total += s.expenseTotal;
-    out.count += s.expenseCount;
-    for (const [k, v] of Object.entries(s.byCategory)) add(out.byCategory, k, v);
-    for (const [k, v] of Object.entries(s.byPaymentMethod)) add(out.byPaymentMethod, k, v);
-    for (const [k, v] of Object.entries(s.byAccount)) add(out.byAccount, k, v);
-    for (const [d, v] of Object.entries(s.byDay)) add(out.daily, `${s.month}-${d}`, v);
-  }
-  return out;
-}
-
-/** Aggregates are exact for whole months with no filters; anything else needs raw rows. */
-export function canUseAggregates(span: Span, filters: AnalyticsFilters): boolean {
-  return !hasFilters(filters) && isMonthAligned(span);
 }

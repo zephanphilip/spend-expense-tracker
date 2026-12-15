@@ -60,16 +60,12 @@ test("phase 4 screens", async ({ page }, info) => {
   await expect(page.getByText("Import complete")).toBeVisible();
 
   await page.goto("/analytics");
-  await page.getByRole("button", { name: "3 months" }).click();
+  await page.getByRole("group", { name: "Period type" }).getByRole("button", { name: "Range", exact: true }).click();
+  await page.getByRole("button", { name: "Last 3 months" }).click();
   await expect(page.locator("dl").first()).toBeVisible({ timeout: 30_000 });
   await shot("analytics-overview");
-  for (const t of ["Spending", "Cash flow", "Wealth", "Insights"]) {
-    await page.getByRole("tab", { name: new RegExp(t) }).click();
-    await shot(`analytics-${t.toLowerCase().replace(" ", "")}`);
-  }
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.getByRole("tab", { name: "Spending" }).click();
-  await shot("analytics-spending-dark");
+  await shot("analytics-overview-dark");
   const counts = new Map<string, number>();
   for (const m of messages) counts.set(m, (counts.get(m) ?? 0) + 1);
   console.log("CONSOLE:\n" + [...counts].map(([m, n]) => `${n}× ${m}`).join("\n"));

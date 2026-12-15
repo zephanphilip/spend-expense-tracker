@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { calendarLabel, isMonthAligned, resolveSelection } from "@/lib/analytics/period";
 import type { DayPoint } from "@/lib/analytics/metrics";
-import { autoGranularity, granularitiesFor, monthTotals, periodSummary, trendPoints } from "@/components/analytics/use-analytics-model";
+import { autoGranularity, granularitiesFor, trendPoints } from "@/components/analytics/use-analytics-model";
 
 // Wednesday 7 Oct 2026, mid-afternoon.
 const NOW = new Date(2026, 9, 7, 15, 30);
@@ -34,7 +34,7 @@ describe("calendar selections", () => {
     expect(calendarLabel("week", -2, new Date(2026, 0, 13))).toBe("29 Dec 2025 – 4 Jan");
   });
 
-  it("months step back and stay month-aligned (served from monthly summaries)", () => {
+  it("months step back and stay month-aligned", () => {
     const p = resolveSelection({ kind: "month", offset: -14 }, NOW);
     expect(p.from).toEqual(new Date(2025, 7, 1));
     expect(isMonthAligned(p)).toBe(true);
@@ -83,7 +83,7 @@ describe("rolling ranges and custom", () => {
   });
 });
 
-describe("trend grouping and summary", () => {
+describe("trend grouping", () => {
   const day = (d: number, total: number, month = 8): DayPoint => ({ date: new Date(2026, month, d), key: `2026-${month + 1}-${d}`, total });
 
   it("offers groupings that fit the period length", () => {
@@ -99,17 +99,5 @@ describe("trend grouping and summary", () => {
     const { points } = trendPoints(days, days, "week");
     expect(points.length).toBeGreaterThanOrEqual(2);
     expect(points.reduce((s, p) => s + p.current, 0)).toBe(1400);
-  });
-
-  it("summarises averages, the biggest day and no-spend days", () => {
-    const days = Array.from({ length: 28 }, (_, i) => day(i + 1, i === 9 ? 50000 : i % 2 ? 0 : 1000));
-    const total = days.reduce((s, d) => s + d.total, 0);
-    const s = periodSummary(days, total, 15);
-    expect(s.busiest?.date).toEqual(new Date(2026, 8, 10));
-    expect(s.noSpendDays).toBe(13); // odd days are 0 except day 10, the biggest
-    expect(s.perWeek).toBe(Math.round(((total / 28) * 7) / 100) * 100);
-    expect(s.perMonth).not.toBeNull();
-    expect(periodSummary(days.slice(0, 3), 100, 0)).toMatchObject({ perWeek: null, perMonth: null, perTransaction: null });
-    expect(monthTotals([day(30, 5), day(1, 7, 9)]).map((m) => m.total)).toEqual([5, 7]);
   });
 });

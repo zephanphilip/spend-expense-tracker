@@ -14,8 +14,8 @@ test("analytics console is clean", async ({ page }) => {
   await addExpense(page, { amount: "1200", category: "Food" });
   await page.goto("/analytics");
   await expect(page.locator("dl").first()).toBeVisible({ timeout: 30_000 });
-  for (const t of ["Spending", "Cash flow", "Wealth", "Insights"]) {
-    await page.getByRole("tab", { name: new RegExp(t) }).click();
+  for (const k of ["Week", "Year", "Range", "Custom", "Month"]) {
+    await page.getByRole("group", { name: "Period type" }).getByRole("button", { name: k, exact: true }).click();
     await page.waitForTimeout(600);
   }
   const unique = [...new Set(messages.filter((m) => !m.includes("already-exists") && !m.includes("Download the React DevTools")))];

@@ -1,23 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { canUseAggregates, NO_FILTERS, spendFromExpenses, spendFromStats } from "@/lib/analytics/dataset";
+import { budgetCheck } from "@/components/analytics/use-analytics-model";
+import { NO_FILTERS, spendFromExpenses } from "@/lib/analytics/dataset";
 import { buildInsights, THRESHOLDS } from "@/lib/analytics/insights";
-import {
-  breakdown,
-  budgetUtilization,
-  categoryTrends,
-  change,
-  dailySeries,
-  emiBurden,
-  heatmap,
-  monthlySeries,
-  subscriptionCosts,
-  weekdayPattern,
-  weeklySeries,
-} from "@/lib/analytics/metrics";
-import { fullMonthsIn, isMonthAligned, resolvePeriod } from "@/lib/analytics/period";
-import { computeMonthlyStats } from "@/lib/stats/monthly";
-import type { Account, Expense, RecurringPayment } from "@/types";
+import { breakdown, change, dailySeries } from "@/lib/analytics/metrics";
+import { isMonthAligned, resolvePeriod, resolveSelection } from "@/lib/analytics/period";
+import { buildReport, loadSpan, monthWindow } from "@/lib/analytics/report";
+import type { Expense } from "@/types";
 
 const NOW = new Date(2026, 9, 7, 15, 0); // Wed 7 Oct 2026
 
@@ -64,29 +53,25 @@ describe("periods", () => {
     expect(p.elapsedDays).toBe(10);
     expect(p.previous.from).toEqual(new Date(2026, 7, 31));
     expect(p.previous.to.getDate()).toBe(9);
-    expect(fullMonthsIn(p)).toEqual([]);
   });
 });
 
-describe("dataset: aggregates and raw rows agree", () => {
+describe("dataset", () => {
   const rows = [
     ex(1000, new Date(2026, 7, 3), { categoryId: "food", paymentMethod: "credit", accountId: "card" }),
     ex(2500, new Date(2026, 7, 3), { categoryId: "bills" }),
     ex(700, new Date(2026, 8, 15), { categoryId: "food", paymentMethod: "cash" }),
     ex(300, new Date(2026, 8, 30, 23, 59), { categoryId: "fun" }),
   ];
-  const stats = ["2026-08", "2026-09"].map((m) => computeMonthlyStats(m, rows, []));
 
-  it("produces identical totals, breakdowns and daily series for whole months", () => {
-    const span = { from: new Date(2026, 7, 1), to: new Date(2026, 8, 30, 23, 59, 59, 999) };
-    expect(canUseAggregates(span, NO_FILTERS)).toBe(true);
-    expect(spendFromStats(stats, span)).toEqual(spendFromExpenses(rows, span));
+  it("sums only records inside the span, inclusive of the last minute", () => {
+    const span = { from: new Date(2026, 8, 1), to: new Date(2026, 8, 30, 23, 59, 59, 999) };
+    expect(spendFromExpenses(rows, span)).toMatchObject({ total: 1000, count: 2, byCategory: { food: 700, fun: 300 } });
   });
 
-  it("filters force raw rows and apply AND across dimensions", () => {
+  it("filters apply AND across dimensions", () => {
     const span = { from: new Date(2026, 7, 1), to: new Date(2026, 8, 30, 23, 59) };
     const f = { categoryIds: ["food"], accountIds: [], paymentMethods: ["cash" as const] };
-    expect(canUseAggregates(span, f)).toBe(false);
     expect(spendFromExpenses(rows, span, f)).toMatchObject({ total: 700, count: 1 });
     expect(spendFromExpenses(rows, span, { ...NO_FILTERS, accountIds: ["_none"] }).total).toBe(3500);
   });
@@ -106,108 +91,166 @@ describe("metrics", () => {
     expect(rows.reduce((s, r) => s + r.share, 0)).toBeCloseTo(1);
   });
 
-  it("builds daily, weekly, weekday and heatmap views", () => {
-    const span = { from: new Date(2026, 8, 28), to: new Date(2026, 9, 4, 23, 59) }; // Mon → Sun
+  it("builds a daily series with empty days", () => {
+    const span = { from: new Date(2026, 8, 28), to: new Date(2026, 9, 4, 23, 59) };
     const spend = spendFromExpenses([ex(100, new Date(2026, 8, 28)), ex(300, new Date(2026, 9, 3)), ex(500, new Date(2026, 9, 4))], span);
-    const days = dailySeries(spend, span);
-    expect(days.map((d) => d.total)).toEqual([100, 0, 0, 0, 0, 300, 500]);
-    expect(weeklySeries(days)).toEqual([{ weekStart: new Date(2026, 8, 28), total: 900, days: 7 }]);
-    const wd = weekdayPattern(days);
-    expect(wd[6]).toMatchObject({ label: "Sun", total: 500, days: 1, average: 500 });
-    const grid = heatmap(days);
-    expect(grid).toHaveLength(1);
-    expect(grid[0].map((c) => c.level)).toEqual([1, 0, 0, 0, 0, 2, 4]);
+    expect(dailySeries(spend, span).map((d) => d.total)).toEqual([100, 0, 0, 0, 0, 300, 500]);
+  });
+});
+
+describe("report (computed from expense records)", () => {
+  const thisMonth = resolveSelection({ kind: "month", offset: 0 }, NOW);
+  const rows = [
+    ex(120000, new Date(2026, 9, 2, 9), { categoryId: "food", note: "Groceries" }),
+    ex(80000, new Date(2026, 9, 7, 10), { categoryId: "transport", paymentMethod: "cash" }),
+    ex(50000, new Date(2026, 9, 20), { categoryId: "bills" }), // dated later this month
+    ex(30000, new Date(2026, 8, 5), { categoryId: "food" }), // inside "same point last month"
+    ex(90000, new Date(2026, 8, 20), { categoryId: "food" }), // after the same point last month
+    ex(10000, new Date(2025, 11, 31), { categoryId: "fun" }), // 10 months back
+    ex(99999, new Date(2025, 9, 1), { categoryId: "fun" }), // outside the 12-month window
+  ];
+  const r = buildReport(rows, thisMonth, NO_FILTERS, NOW);
+
+  it("totals everything dated in the period, like the Home screen and the expense list", () => {
+    expect(r.current.total).toBe(250000);
+    expect(r.current.count).toBe(3);
+    expect(r.later).toBe(50000);
+    expect(r.toDate).toBe(200000);
   });
 
-  it("monthly series, savings rate and category trends from aggregates", () => {
-    const rows = [ex(4000, new Date(2026, 7, 2), { categoryId: "food" }), ex(1000, new Date(2026, 8, 2), { categoryId: "fun" })];
-    const stats = [
-      computeMonthlyStats("2026-08", rows, [{ amount: 10000, source: "salary", forMonth: "2026-08" }]),
-      computeMonthlyStats("2026-09", rows, []),
-    ];
-    const series = monthlySeries(["2026-08", "2026-09", "2026-10"], stats);
-    expect(series.map((s) => [s.expenses, s.income, s.savingsRate])).toEqual([
-      [4000, 10000, 0.6],
-      [1000, 0, null],
-      [0, 0, null],
+  it("compares spend so far with the same point of the previous period", () => {
+    expect(r.previous.total).toBe(30000);
+    expect(r.spending).toMatchObject({ current: 200000, previous: 30000, delta: 170000 });
+  });
+
+  it("averages per day over the elapsed days only, and per expense over the count", () => {
+    expect(thisMonth.elapsedDays).toBe(7);
+    expect(r.avgPerDay).toBe(28600); // ₹2,857.14 → ₹2,860
+    expect(r.prevAvgPerDay).toBe(4300); // ₹428.57 → ₹430
+    expect(r.avgPerExpense).toBe(83300); // ₹833.33 → ₹833
+  });
+
+  it("the trend covers the whole period when future-dated entries exist, and adds up to the total", () => {
+    expect(r.days).toHaveLength(31);
+    expect(r.days.reduce((s, d) => s + d.total, 0)).toBe(r.current.total);
+    const pastOnly = buildReport(rows.filter((e) => e.occurredAt < NOW), thisMonth, NO_FILTERS, NOW);
+    expect(pastOnly.days).toHaveLength(7);
+  });
+
+  it("category and payment-method shares add up to the total", () => {
+    expect(r.categories.map((c) => [c.key, c.total])).toEqual([
+      ["food", 120000],
+      ["transport", 80000],
+      ["bills", 50000],
     ]);
-    const trends = categoryTrends(["2026-08", "2026-09"], stats, 1);
-    expect(trends.keys).toEqual(["food"]);
-    expect(trends.rows[1]).toMatchObject({ food: 0, __other__: 1000 });
+    expect(r.categories.reduce((s, c) => s + c.total, 0)).toBe(r.current.total);
+    expect(r.methods.reduce((s, c) => s + c.share, 0)).toBeCloseTo(1);
+    expect(r.top.map((e) => e.amount)).toEqual([120000, 80000, 50000]);
   });
 
-  it("budget utilisation flags over-budget categories per month", () => {
-    const stats = [computeMonthlyStats("2026-09", [ex(6000, new Date(2026, 8, 3)), ex(500, new Date(2026, 8, 4), { categoryId: "fun" })], [])];
-    const [m] = budgetUtilization(["2026-09"], stats, [{ month: "2026-08", overall: 10000, categories: { food: 5000, fun: 1000 }, updatedAt: NOW }]);
-    expect(m.overall).toMatchObject({ percent: 65, state: "ok" });
-    expect(m.overCategories.map((c) => c.categoryId)).toEqual(["food"]);
+  it("spending by month covers 12 months and averages complete months since the first spend", () => {
+    expect(r.months.map((m) => m.month)).toEqual(monthWindow(thisMonth, NOW));
+    expect(r.months[0].month).toBe("2025-11");
+    expect(r.months.at(-1)).toMatchObject({ month: "2026-10", total: 250000, complete: false });
+    expect(r.months.find((m) => m.month === "2026-09")?.total).toBe(120000);
+    // Dec 2025 → Sep 2026 = 10 complete months; 10000 + 120000 spent.
+    expect(r.monthAverage).toEqual({ amount: 13000, months: 10 });
   });
 
-  it("annualises recurring payments and measures EMI burden", () => {
-    const rp = (amount: number, unit: RecurringPayment["unit"], active = true) => ({ amount, unit, interval: 1, active }) as RecurringPayment;
-    const s = subscriptionCosts([rp(64900, "month"), rp(149900, "year"), rp(1, "month", false)]);
-    expect(s.items.map((i) => i.annual)).toEqual([778800, 149904]);
-    expect(s.annual).toBe((64900 + 12492) * 12);
-    const emi = { startDate: new Date(2026, 0, 5), tenureMonths: 24, monthlyAmount: 2000000, paidCount: 9, status: "active" } as never;
-    expect(emiBurden([emi], "2026-10", 5000000)).toEqual({ monthly: 2000000, ofIncome: 0.4 });
+  it("filters apply to every number", () => {
+    const f = buildReport(rows, thisMonth, { ...NO_FILTERS, categoryIds: ["food"] }, NOW);
+    expect(f.current.total).toBe(120000);
+    expect(f.previous.total).toBe(30000);
+    expect(f.months.find((m) => m.month === "2026-09")?.total).toBe(120000);
+    expect(f.months.find((m) => m.month === "2025-12")?.total).toBe(0);
+  });
+
+  it("loads one span covering the period, its comparison and the month window", () => {
+    const span = loadSpan(thisMonth, NOW);
+    expect(span.from).toEqual(new Date(2025, 10, 1));
+    expect(span.to).toEqual(thisMonth.to);
+    const lastYear = resolveSelection({ kind: "year", offset: -1 }, NOW);
+    expect(loadSpan(lastYear, NOW).from).toEqual(new Date(2024, 0, 1));
+    expect(monthWindow(lastYear, NOW)).toHaveLength(12);
+    expect(monthWindow(lastYear, NOW)[0]).toBe("2025-01");
+  });
+
+  it("is empty-safe", () => {
+    const e = buildReport([], thisMonth, NO_FILTERS, NOW);
+    expect(e).toMatchObject({ avgPerDay: 0, avgPerExpense: null, monthAverage: null, categories: [], top: [] });
+  });
+});
+
+describe("budget check", () => {
+  const budgets = [{ month: "2026-08", overall: 200000, categories: { food: 100000, fun: 50000 }, updatedAt: NOW }];
+
+  it("uses the budget in effect for a single calendar month", () => {
+    const p = resolveSelection({ kind: "month", offset: 0 }, NOW);
+    const b = budgetCheck(p, budgets, { food: 150000, fun: 10000 }, 260000)!;
+    expect(b.overall).toMatchObject({ limit: 200000, spent: 260000, remaining: -60000, state: "over" });
+    expect(b.categories.map((c) => [c.categoryId, c.progress.state])).toEqual([
+      ["food", "over"],
+      ["fun", "ok"],
+    ]);
+  });
+
+  it("does not apply to weeks, years or ranges", () => {
+    expect(budgetCheck(resolveSelection({ kind: "week", offset: 0 }, NOW), budgets, {}, 0)).toBeNull();
+    expect(budgetCheck(resolveSelection({ kind: "year", offset: 0 }, NOW), budgets, {}, 0)).toBeNull();
+    expect(budgetCheck(resolveSelection({ kind: "range", range: "30d" }, NOW), budgets, {}, 0)).toBeNull();
   });
 });
 
 describe("insights", () => {
-  const base = {
+  const p = resolveSelection({ kind: "month", offset: 0 }, NOW);
+  const input = (rows: Expense[], extra: Partial<Parameters<typeof buildInsights>[0]> = {}) => ({
     currency: "INR" as const,
+    report: buildReport(rows, p, NO_FILTERS, NOW),
     periodLabel: "this month",
     previousLabel: "same point last month",
-    current: { total: 0, count: 0, byCategory: {}, byPaymentMethod: {}, byAccount: {}, daily: {} },
-    categoryBaseline: { months: 0, perMonth: {} },
-    periodMonths: 1,
+    compare: true,
     categoryName: (id: string) => id.charAt(0).toUpperCase() + id.slice(1),
-    budgets: [],
-    months: [],
-    recurring: { monthly: 0, ofIncome: null },
-    emi: { monthly: 0, ofIncome: null },
-    cards: [] as Account[],
-    weekdays: [],
-  };
-
-  it("is silent when nothing crosses a threshold", () => {
-    expect(buildInsights({ ...base, spending: change(100000, 95000) })).toEqual([]);
+    budget: null,
+    ...extra,
   });
 
-  it("flags a spending increase with an explainable detail", () => {
-    const [i] = buildInsights({ ...base, spending: change(500000, 300000) });
-    expect(i.id).toBe("spending-change");
-    expect(i.title).toBe("Spending up 67% vs same point last month");
-    expect(i.detail).toContain(`${Math.round(THRESHOLDS.spendingChange * 100)}%`);
+  it("says nothing without spending", () => {
+    expect(buildInsights(input([]))).toEqual([]);
   });
 
-  it("detects category spikes, card utilisation, savings shifts and weekday skew", () => {
-    const insights = buildInsights({
-      ...base,
-      spending: change(900000, 880000),
-      current: { ...base.current, total: 900000, byCategory: { food: 600000, bills: 300000 } },
-      categoryBaseline: { months: 3, perMonth: { food: 300000, bills: 300000 } },
-      cards: [{ id: "c", name: "Amex", type: "credit_card", balance: -8000000, creditLimit: 10000000 } as Account],
-      months: [
-        { month: "2026-08", label: "Aug", expenses: 1, income: 1, savings: 0, savingsRate: 0.3 },
-        { month: "2026-09", label: "Sep", expenses: 1, income: 1, savings: 0, savingsRate: 0.1 },
-      ],
-      weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, weekday) => ({
-        weekday,
-        label,
-        days: 4,
-        total: weekday === 5 ? 40000 : 8000,
-        average: weekday === 5 ? 10000 : 2000,
-      })),
-    });
-    const ids = insights.map((i) => i.id);
-    expect(ids).toContain("category-spike-food");
-    expect(ids).not.toContain("category-spike-bills");
-    expect(ids).toContain("card-util-c");
-    expect(ids).toContain("savings-rate-shift");
-    expect(insights.find((i) => i.id === "weekday-pattern")?.title).toBe("You spend most on Saturdays");
-    expect(insights.find((i) => i.id === "largest-category")?.title).toBe("Food is your biggest category");
-    // Highest priority first: 80% card utilisation outranks the rest.
-    expect(insights[0].id).toBe("card-util-c");
+  it("reports the biggest category with its real share", () => {
+    const insights = buildInsights(input([ex(300000, new Date(2026, 9, 2)), ex(100000, new Date(2026, 9, 3), { categoryId: "fun" })]));
+    const top = insights.find((i) => i.id === "largest-category")!;
+    expect(top.title).toBe("Food is your biggest category");
+    expect(top.detail).toContain("75%");
+  });
+
+  it("flags a spending increase and the category behind it, with the numbers", () => {
+    const insights = buildInsights(input([ex(500000, new Date(2026, 9, 2)), ex(300000, new Date(2026, 8, 2))]));
+    const s = insights.find((i) => i.id === "spending-change")!;
+    expect(s.title).toBe("Spending up 67% vs same point last month");
+    expect(s.detail).toContain("₹5,000");
+    expect(s.detail).toContain("₹3,000");
+    expect(insights.find((i) => i.id === "category-up-food")?.title).toBe("Food up ₹2,000");
+  });
+
+  it("ignores small changes and respects the comparison switch", () => {
+    const rows = [ex(100000, new Date(2026, 9, 2)), ex(95000, new Date(2026, 8, 2))];
+    expect(buildInsights(input(rows)).map((i) => i.id)).toEqual(["largest-category"]);
+    const big = [ex(500000, new Date(2026, 9, 2)), ex(100000, new Date(2026, 8, 2))];
+    expect(buildInsights(input(big, { compare: false })).some((i) => i.id === "spending-change")).toBe(false);
+    expect(THRESHOLDS.spendingChange).toBeGreaterThan(0);
+  });
+
+  it("notes categories that dropped to zero", () => {
+    const insights = buildInsights(input([ex(10000, new Date(2026, 9, 2)), ex(200000, new Date(2026, 8, 2), { categoryId: "fun" })]));
+    expect(insights.find((i) => i.id === "category-down-fun")?.title).toBe("Fun down ₹2,000");
+  });
+
+  it("warns about budgets that are over", () => {
+    const budget = budgetCheck(p, [{ month: "2026-10", overall: 100000, categories: { food: 50000 }, updatedAt: NOW }], { food: 120000 }, 120000);
+    const insights = buildInsights(input([ex(120000, new Date(2026, 9, 2))], { budget }));
+    expect(insights[0].title).toMatch(/^Over your October( 2026)? budget by ₹200$/);
+    expect(insights.find((i) => i.id === "over-budget-food")?.title).toBe("Food over budget by ₹700");
   });
 });
