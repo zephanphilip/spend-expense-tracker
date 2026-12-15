@@ -11,7 +11,6 @@ import { fromDateInputValue, toDateInputValue } from "@/lib/dates";
 
 import { FilterButton, PeriodPicker, type PeriodState } from "./analytics-controls";
 import { BudgetSection, CategorySection, InsightsSection, KpiGrid, MethodsSection, MonthlySection, TopExpensesSection, TrendSection } from "./sections";
-import { RAW_LIMIT } from "./use-analytics";
 import { useAnalyticsModel } from "./use-analytics-model";
 
 export function AnalyticsView() {
@@ -38,7 +37,7 @@ export function AnalyticsView() {
           : { kind, offset };
     return resolveSelection(selection);
   }, [kind, offset, range, custom.from, custom.to]);
-  const { status, error, retry, model, truncated } = useAnalyticsModel(period, filters, compare);
+  const { status, error, retry, model } = useAnalyticsModel(period, filters, compare);
   const props = { model, period, compare };
 
   return (
@@ -66,11 +65,6 @@ export function AnalyticsView() {
         </div>
       ) : (
         <div className="space-y-4">
-          {truncated ? (
-            <p role="status" className="rounded-xl bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
-              This view reached the {RAW_LIMIT.toLocaleString()} expense limit; older months may be incomplete. Pick a shorter period.
-            </p>
-          ) : null}
           <KpiGrid {...props} />
           <TrendSection {...props} />
           <div className="grid gap-4 lg:grid-cols-2">

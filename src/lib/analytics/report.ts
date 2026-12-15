@@ -60,6 +60,8 @@ export interface SpendingReport {
   methods: BreakdownRow[];
   /** The largest expenses in the period, biggest first. */
   top: Expense[];
+  /** Every expense in the period (filters applied), newest first. */
+  items: Expense[];
   months: MonthTotal[];
   /** Average of the complete months since the first month with any spending, or null if none. */
   monthAverage: { amount: number; months: number } | null;
@@ -89,6 +91,7 @@ export function buildReport(
   const prevDays = dailySeries(previous, period.previous);
 
   const inPeriod = expenses.filter((e) => !isBefore(e.occurredAt, period.from) && !isAfter(e.occurredAt, period.to) && matchesFilters(e, filters));
+  const items = [...inPeriod].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   const top = [...inPeriod].sort((a, b) => b.amount - a.amount || b.occurredAt.getTime() - a.occurredAt.getTime()).slice(0, 5);
 
   const currentMonth = monthKey(now);
@@ -124,7 +127,35 @@ export function buildReport(
     categories: breakdown(current.byCategory, previous.byCategory, 6),
     methods: breakdown(current.byPaymentMethod, previous.byPaymentMethod, 6),
     top,
+    items,
     months,
     monthAverage,
   };
+}
+
+export const EXPENSE_SORTS = ["newest", "oldest", "highest", "lowest"] as const;
+export type ExpenseSort = (typeof EXPENSE_SORTS)[number];
+export const EXPENSE_SORT_LABELS: Record<ExpenseSort, string> = { newest: "Newest", oldest: "Oldest", highest: "Highest", lowest: "Lowest" };
+
+/** Sorts by date or by amount; ties fall back to the other key so the order is stable. */
+export function sortExpenses(expenses: readonly Expense[], sort: ExpenseSort): Expense[] {
+  const byDate = (a: Expense, b: Expense) => a.occurredAt.getTime() - b.occurredAt.getTime();
+  const byAmount = (a: Expense, b: Expense) => a.amount - b.amount;
+  const cmp: Record<ExpenseSort, (a: Expense, b: Expense) => number> = {
+    newest: (a, b) => byDate(b, a) || byAmount(b, a),
+    oldest: (a, b) => byDate(a, b) || byAmount(b, a),
+    highest: (a, b) => byAmount(b, a) || byDate(b, a),
+    lowest: (a, b) => byAmount(a, b) || byDate(b, a),
+  };
+  return [...expenses].sort(cmp[sort]);
+}
+
+/**
+ * The expenses behind one row of the category breakdown. "__other__" is every category
+ * folded into Other (i.e. not among the breakdown's named rows).
+ */
+export function expensesForCategory(report: Pick<SpendingReport, "items" | "categories">, key: string): Expense[] {
+  if (key !== "__other__") return report.items.filter((e) => e.categoryId === key);
+  const named = new Set(report.categories.filter((r) => r.key !== "__other__").map((r) => r.key));
+  return report.items.filter((e) => !named.has(e.categoryId));
 }

@@ -11,6 +11,11 @@ interface ErrorStateProps {
   className?: string;
 }
 
+/** A short machine code (e.g. "permission-denied") so a screenshot is enough to diagnose. */
+function errorCode(error: unknown): string | null {
+  return error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : null;
+}
+
 export function ErrorState({ error, title = "Couldn't load this", onRetry, className }: ErrorStateProps) {
   return (
     <div
@@ -24,6 +29,7 @@ export function ErrorState({ error, title = "Couldn't load this", onRetry, class
       <div className="space-y-1">
         <p className="font-medium">{title}</p>
         <p className="text-sm text-muted-foreground">{getErrorMessage(error)}</p>
+        {errorCode(error) ? <p className="text-[11px] text-muted-foreground/80">Error code: {errorCode(error)}</p> : null}
       </div>
       {onRetry ? (
         <Button variant="outline" size="lg" onClick={onRetry}>

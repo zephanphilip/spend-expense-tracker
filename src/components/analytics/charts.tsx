@@ -157,12 +157,41 @@ export interface BarListRow {
   hint?: ReactNode;
 }
 
-/** Ranked horizontal bars as plain HTML — readable on phones, exact values always visible. */
-export function BarList({ rows }: { rows: BarListRow[] }) {
+/**
+ * Ranked horizontal bars as plain HTML — readable on phones, exact values always visible.
+ * With `onSelect`, each row is a toggle button (e.g. to show that category's expenses).
+ */
+export function BarList({ rows, onSelect, selectedKey }: { rows: BarListRow[]; onSelect?: (key: string) => void; selectedKey?: string | null }) {
   return (
-    <ul className="space-y-3">
+    <ul className={onSelect ? "space-y-1" : "space-y-3"}>
       {rows.map((r) => (
-        <li key={r.key} className="flex items-center gap-3">
+        <li key={r.key}>
+          {onSelect ? (
+            <button
+              type="button"
+              aria-pressed={selectedKey === r.key}
+              onClick={() => onSelect(r.key)}
+              className={cn(
+                "-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50",
+                selectedKey === r.key && "bg-muted",
+              )}
+            >
+              <BarRow r={r} />
+            </button>
+          ) : (
+            <div className="flex items-center gap-3">
+              <BarRow r={r} />
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BarRow({ r }: { r: BarListRow }) {
+  return (
+    <>
           {r.icon ?? <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ background: r.color }} />}
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -180,8 +209,6 @@ export function BarList({ rows }: { rows: BarListRow[] }) {
             </div>
             {r.hint ? <p className="mt-0.5 text-[11px] text-muted-foreground">{r.hint}</p> : null}
           </div>
-        </li>
-      ))}
-    </ul>
+    </>
   );
 }
