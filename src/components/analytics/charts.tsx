@@ -1,6 +1,5 @@
 "use client";
 
-import { format } from "date-fns";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -10,10 +9,8 @@ import {
   Cell,
   ComposedChart,
   Line,
-  LineChart,
   Pie,
   PieChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -21,7 +18,7 @@ import {
 } from "recharts";
 
 import { Money } from "@/components/common/money";
-import type { Change, HeatCell } from "@/lib/analytics/metrics";
+import type { Change } from "@/lib/analytics/metrics";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/providers/auth-provider";
@@ -97,101 +94,6 @@ export function SimpleBars({ data, height = 180, valueName = "Spent", emphasis =
             ))}
           </Bar>
         </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-export function StackedCategoryBars({
-  rows,
-  keys,
-  colorOf,
-  nameOf,
-  height = 240,
-}: {
-  rows: Record<string, number | string>[];
-  keys: string[];
-  colorOf: (key: string) => string;
-  nameOf: (key: string) => string;
-  height?: number;
-}) {
-  const { currency } = useSession();
-  return (
-    <div style={{ height }} role="img" aria-label="Category spending by month, stacked. Use the table view for exact values.">
-      <ResponsiveContainer>
-        <BarChart data={rows} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="22%">
-          {GRID}
-          <XAxis dataKey="label" {...AXIS_PROPS} />
-          <YAxis {...AXIS_PROPS} width={52} tickFormatter={compact(currency)} />
-          <Tooltip cursor={CURSOR} content={(p) => <ChartTooltip active={p.active} payload={p.payload as never} label={p.label} currency={currency} />} />
-          {keys.map((k, i) => (
-            <Bar
-              key={k}
-              dataKey={k}
-              name={nameOf(k)}
-              stackId="s"
-              fill={colorOf(k)}
-              // 2px surface gap between stacked segments.
-              stroke="var(--card)"
-              strokeWidth={2}
-              radius={i === keys.length - 1 ? [4, 4, 0, 0] : 0}
-              maxBarSize={36}
-            />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-export function IncomeExpenseBars({ points, height = 240 }: { points: { label: string; income: number; expenses: number }[]; height?: number }) {
-  const { currency } = useSession();
-  return (
-    <div style={{ height }} role="img" aria-label="Income and expenses by month. Use the table view for exact values.">
-      <ResponsiveContainer>
-        <BarChart data={points} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={2} barCategoryGap="24%">
-          {GRID}
-          <XAxis dataKey="label" {...AXIS_PROPS} />
-          <YAxis {...AXIS_PROPS} width={52} tickFormatter={compact(currency)} />
-          <Tooltip cursor={CURSOR} content={(p) => <ChartTooltip active={p.active} payload={p.payload as never} label={p.label} currency={currency} />} />
-          <Bar dataKey="income" name="Income" fill="var(--series-income)" radius={[4, 4, 0, 0]} maxBarSize={18} />
-          <Bar dataKey="expenses" name="Expenses" fill="var(--series-expense)" radius={[4, 4, 0, 0]} maxBarSize={18} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-/** Single-series line on one axis (savings rate %, net worth). */
-export function LineSeries({
-  points,
-  name,
-  percent = false,
-  height = 200,
-  color = "var(--series-expense)",
-}: {
-  points: { label: string; value: number | null }[];
-  name: string;
-  percent?: boolean;
-  height?: number;
-  color?: string;
-}) {
-  const { currency } = useSession();
-  const fmt = percent ? (v: number) => `${Math.round(v * 100)}%` : compact(currency);
-  return (
-    <div style={{ height }} role="img" aria-label={`${name} line chart. Use the table view for exact values.`}>
-      <ResponsiveContainer>
-        <LineChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          {GRID}
-          <XAxis dataKey="label" {...AXIS_PROPS} />
-          <YAxis {...AXIS_PROPS} width={52} tickFormatter={fmt} />
-          <ReferenceLine y={0} stroke="var(--chart-axis)" strokeOpacity={0.4} />
-          <Tooltip
-            cursor={{ stroke: "var(--chart-axis)", strokeOpacity: 0.4 }}
-            content={(p) => <ChartTooltip active={p.active} payload={p.payload as never} label={p.label} currency={currency} valueFormatter={(v) => (percent ? `${(v * 100).toFixed(1)}%` : formatMoney(v, currency))} />}
-          />
-          <Line dataKey="value" name={name} stroke={color} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: "var(--card)", fill: color }} activeDot={{ r: 5 }} connectNulls={false} type="linear" />
-        </LineChart>
       </ResponsiveContainer>
     </div>
   );
@@ -281,47 +183,5 @@ export function BarList({ rows }: { rows: BarListRow[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-const HEAT_VARS = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)"];
-const WEEKDAYS = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
-
-/** Calendar heatmap (sequential single-hue ramp, light → dark = less → more). */
-export function Heatmap({ weeks }: { weeks: HeatCell[][] }) {
-  const { currency } = useSession();
-  return (
-    <div className="overflow-x-auto pb-1">
-      <div className="inline-flex gap-1" role="grid" aria-label="Daily spending calendar">
-        <div className="flex flex-col gap-1 pr-1" aria-hidden>
-          {WEEKDAYS.map((d, i) => (
-            <span key={i} className="flex h-4 items-center text-[10px] text-muted-foreground">
-              {d}
-            </span>
-          ))}
-        </div>
-        {weeks.map((week) => (
-          <div key={week[0].key} className="flex flex-col gap-1" role="row">
-            {week.map((cell) => (
-              <span
-                key={cell.key}
-                role="gridcell"
-                title={cell.inRange ? `${format(cell.date, "EEE d MMM")}: ${formatMoney(cell.total, currency)}` : undefined}
-                aria-label={cell.inRange ? `${format(cell.date, "EEEE d MMMM")}: ${formatMoney(cell.total, currency)}` : undefined}
-                className={cn("size-4 rounded-[4px]", !cell.inRange && "opacity-0")}
-                style={{ background: HEAT_VARS[cell.level] }}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground" aria-hidden>
-        Less
-        {HEAT_VARS.map((v) => (
-          <span key={v} className="size-3 rounded-[3px]" style={{ background: v }} />
-        ))}
-        More
-      </div>
-    </div>
   );
 }

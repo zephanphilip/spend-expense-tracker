@@ -39,7 +39,8 @@ test("analytics: week, month, year, rolling ranges and custom dates", async ({ p
   await expect(page.getByRole("group", { name: "Group by" }).getByRole("button", { name: "Month" })).toBeVisible();
   await page.getByRole("button", { name: "Previous year" }).click();
   await expect(kpis).toContainText(money(1000 + (isSameYear(lastWeek, now) ? 0 : 200)));
-  await expect(page.getByRole("region", { name: "Period summary" })).toContainText("Biggest day");
+  await expect(kpis).toContainText("Largest expense");
+  await expect(page.getByRole("region", { name: "Spending by month" })).toBeVisible();
 
   // Rolling ranges.
   await kind(page, "Range").click();
@@ -53,5 +54,5 @@ test("analytics: week, month, year, rolling ranges and custom dates", async ({ p
   await page.getByLabel("From", { exact: true }).fill(format(lastWeek, "yyyy-MM-dd"));
   await page.getByLabel("To", { exact: true }).fill(format(lastWeek, "yyyy-MM-dd"));
   await expect(kpis).toContainText("₹200");
-  await expect(page.getByText("Computed from individual expenses in this period.")).toBeVisible();
+  await expect(page.getByText(/Computed from your individual expenses/)).toBeVisible();
 });

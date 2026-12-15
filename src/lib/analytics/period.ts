@@ -61,13 +61,6 @@ export function isMonthAligned({ from, to }: Span): boolean {
   return isSameDay(from, startOfMonth(from)) && isSameDay(to, endOfMonth(to));
 }
 
-/** Month keys whose month lies entirely inside the span. */
-export function fullMonthsIn({ from, to }: Span): MonthKey[] {
-  const first = isSameDay(from, startOfMonth(from)) ? monthKey(from) : monthKey(addMonths(from, 1));
-  const last = isSameDay(to, endOfMonth(to)) ? monthKey(to) : monthKey(subMonths(to, 1));
-  return first <= last ? monthsBetween(first, last) : [];
-}
-
 function spanLabel({ from, to }: Span): string {
   if (isMonthAligned({ from, to }) && monthKey(from) === monthKey(to)) return format(from, "MMMM yyyy");
   return `${format(from, "d MMM yyyy")} – ${format(to, "d MMM yyyy")}`;

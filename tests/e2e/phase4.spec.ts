@@ -24,12 +24,16 @@ test("analytics: totals, comparison, filters, table view and insights", async ({
   await expect(kpis).toContainText("Total spending");
   await expect(kpis).toContainText("₹2,000");
 
-  // Last month (whole month → served from monthly aggregates, built on first visit).
+  // Average per day uses the days elapsed so far; the comparison uses the same point last month.
+  await expect(kpis).toContainText("Average per day");
+  await expect(kpis).toContainText("Expenses");
+
+  // Last month: every number comes from the expense records.
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(kpis).toContainText("₹500");
-  await expect(page.getByText("Computed from monthly summaries.")).toBeVisible();
+  await expect(page.getByText(/Computed from your individual expenses/)).toBeVisible();
 
-  // Back to this month; filter to Food only (raw rows for the period).
+  // Back to this month; filter to Food only.
   await page.getByRole("button", { name: "This month", exact: true }).click();
   await page.getByRole("button", { name: "Filters", exact: false }).click();
   const sheet = page.getByRole("dialog", { name: "Analytics filters" });
@@ -37,24 +41,28 @@ test("analytics: totals, comparison, filters, table view and insights", async ({
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(kpis).toContainText("Filtered spending");
   await expect(kpis).toContainText("₹1,200");
-  await expect(page.getByText("Computed from individual expenses in this period.")).toBeVisible();
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect(kpis).toContainText("₹2,000");
 
-  // Spending tab: category breakdown + table view.
-  await page.getByRole("tab", { name: "Spending" }).click();
+  // Category breakdown + table view (shares add up to the total).
   const breakdown = page.getByRole("region", { name: "Category breakdown" });
   await expect(breakdown).toContainText("Food");
   await breakdown.getByRole("button", { name: "View as table" }).click();
   await expect(breakdown.getByRole("table")).toContainText("₹1,200");
+  await expect(breakdown.getByRole("table")).toContainText("60%");
+  await expect(breakdown.getByRole("table")).toContainText("40%");
   await expect(page.getByRole("region", { name: "Payment methods" })).toContainText("Cash");
 
-  // Keyboard tab navigation + insights tab.
-  await page.getByRole("tab", { name: "Spending" }).press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Cash flow" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("region", { name: "Income vs expenses" })).toBeVisible();
-  await page.getByRole("tab", { name: /Insights/ }).click();
-  await expect(page.getByRole("region", { name: "All insights" })).toContainText("Food is your biggest category");
+  // Spending by month: last month and this month as separate bars, in the table view.
+  const monthly = page.getByRole("region", { name: "Spending by month" });
+  await monthly.getByRole("button", { name: "View as table" }).click();
+  await expect(monthly.getByRole("row", { name: new RegExp(format(lastMonth, "MMMM yyyy")) })).toContainText("₹500");
+  await expect(monthly.getByRole("row", { name: new RegExp(format(now, "MMMM yyyy")) })).toContainText("₹2,000");
+
+  // Largest expenses and insights.
+  await expect(page.getByRole("region", { name: "Largest expenses" })).toContainText("₹1,200");
+  await expect(page.getByRole("region", { name: "Insights" })).toContainText("Food is your biggest category");
+  await expect(page.getByRole("region", { name: "Insights" })).toContainText("60%");
 });
 
 test("CSV import: validation, duplicates, preview, summary and undo; export", async ({ page }) => {
