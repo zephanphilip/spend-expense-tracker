@@ -5,7 +5,7 @@ import { NO_FILTERS, spendFromExpenses } from "@/lib/analytics/dataset";
 import { buildInsights, THRESHOLDS } from "@/lib/analytics/insights";
 import { breakdown, change, dailySeries } from "@/lib/analytics/metrics";
 import { isMonthAligned, resolvePeriod, resolveSelection } from "@/lib/analytics/period";
-import { buildReport, loadSpan, monthWindow } from "@/lib/analytics/report";
+import { buildReport, expensesForCategory, loadSpan, monthWindow, sortExpenses } from "@/lib/analytics/report";
 import type { Expense } from "@/types";
 
 const NOW = new Date(2026, 9, 7, 15, 0); // Wed 7 Oct 2026
@@ -252,5 +252,40 @@ describe("insights", () => {
     const insights = buildInsights(input([ex(120000, new Date(2026, 9, 2))], { budget }));
     expect(insights[0].title).toMatch(/^Over your October( 2026)? budget by ₹200$/);
     expect(insights.find((i) => i.id === "over-budget-food")?.title).toBe("Food over budget by ₹700");
+  });
+});
+
+describe("category drill-down", () => {
+  const p = resolveSelection({ kind: "month", offset: 0 }, NOW);
+  const rows = [
+    ex(30000, new Date(2026, 9, 1, 9), { categoryId: "food", note: "a" }),
+    ex(90000, new Date(2026, 9, 3, 9), { categoryId: "food", note: "b" }),
+    ex(30000, new Date(2026, 9, 5, 9), { categoryId: "food", note: "c" }),
+    ex(50000, new Date(2026, 9, 4, 9), { categoryId: "fun", note: "d" }),
+    ex(70000, new Date(2026, 8, 4, 9), { categoryId: "food", note: "last month" }),
+  ];
+  const r = buildReport(rows, p, NO_FILTERS, NOW);
+
+  it("lists only that category's expenses in the period, newest first", () => {
+    expect(r.items.map((e) => e.note)).toEqual(["c", "d", "b", "a"]);
+    expect(expensesForCategory(r, "food").map((e) => e.note)).toEqual(["c", "b", "a"]);
+    expect(expensesForCategory(r, "food").reduce((s, e) => s + e.amount, 0)).toBe(r.current.byCategory.food);
+  });
+
+  it("sorts by date or amount, with a stable tie-break", () => {
+    const food = expensesForCategory(r, "food");
+    expect(sortExpenses(food, "newest").map((e) => e.note)).toEqual(["c", "b", "a"]);
+    expect(sortExpenses(food, "oldest").map((e) => e.note)).toEqual(["a", "b", "c"]);
+    expect(sortExpenses(food, "highest").map((e) => e.note)).toEqual(["b", "c", "a"]);
+    expect(sortExpenses(food, "lowest").map((e) => e.note)).toEqual(["c", "a", "b"]);
+  });
+
+  it("Other holds every category folded out of the named rows", () => {
+    const many = Array.from({ length: 9 }, (_, i) => ex(1000 * (10 - i), new Date(2026, 9, 2), { categoryId: `c${i}` }));
+    const rep = buildReport(many, p, NO_FILTERS, NOW);
+    expect(rep.categories.at(-1)?.key).toBe("__other__");
+    const other = expensesForCategory(rep, "__other__");
+    expect(other.map((e) => e.categoryId).sort()).toEqual(["c6", "c7", "c8"]);
+    expect(other.reduce((s, e) => s + e.amount, 0)).toBe(rep.categories.at(-1)!.total);
   });
 });

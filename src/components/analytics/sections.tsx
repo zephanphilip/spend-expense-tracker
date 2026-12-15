@@ -1,24 +1,28 @@
 "use client";
 
 import { format } from "date-fns";
-import { AlertTriangle, ArrowRight, CheckCircle2, Info, Lightbulb } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Info, Lightbulb, X } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useMemo, useState } from "react";
 
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Money } from "@/components/common/money";
+import { Segmented } from "@/components/common/segmented";
+import { ExpenseListItem } from "@/components/expenses/expense-list-item";
+import { Button } from "@/components/ui/button";
 import { ProgressBar } from "@/components/common/progress-bar";
 import { STATE_TONE } from "@/components/budgets/budget-progress-card";
 import type { Insight } from "@/lib/analytics/insights";
 import { change, type Change } from "@/lib/analytics/metrics";
 import type { ResolvedPeriod } from "@/lib/analytics/period";
+import { EXPENSE_SORT_LABELS, EXPENSE_SORTS, type ExpenseSort, expensesForCategory, sortExpenses } from "@/lib/analytics/report";
 import { CATEGORY_COLORS } from "@/lib/constants/colors";
 import { PAYMENT_METHOD_META } from "@/lib/constants/payment-methods";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/providers/auth-provider";
 import { useCategories } from "@/providers/categories-provider";
-import type { PaymentMethod } from "@/types";
+import type { Expense, PaymentMethod } from "@/types";
 
 import { ChartCard } from "./chart-card";
 import { BarList, ChangeChip, Donut, SimpleBars, TrendChart } from "./charts";
@@ -224,6 +228,9 @@ export function CategorySection({ model: m, period, compare }: SectionProps) {
   const { getCategory } = useCategories();
   const color = useCategoryColor();
   const catName = (k: string) => (k === "__other__" ? "Other" : getCategory(k).name);
+  const [picked, setPicked] = useState<string | null>(null);
+  // A category that has no spending in a newly chosen period closes the list.
+  const selected = picked && m.categories.some((r) => r.key === picked) ? picked : null;
   return (
     <ChartCard
       title="Category breakdown"
@@ -243,6 +250,8 @@ export function CategorySection({ model: m, period, compare }: SectionProps) {
           <Donut total={m.current.total} slices={m.categories.map((r) => ({ key: r.key, label: catName(r.key), value: r.total, color: color(r.key) }))} />
           <div className="w-full flex-1">
             <BarList
+              onSelect={(key) => setPicked((k) => (k === key ? null : key))}
+              selectedKey={selected}
               rows={m.categories.map((r) => ({
                 key: r.key,
                 label: catName(r.key),
@@ -258,7 +267,42 @@ export function CategorySection({ model: m, period, compare }: SectionProps) {
       ) : (
         <Empty />
       )}
+      {m.categories.length ? (
+        selected ? (
+          <CategoryExpenses key={selected} name={catName(selected)} expenses={expensesForCategory(m, selected)} periodLabel={period.label} onClose={() => setPicked(null)} />
+        ) : (
+          <p className="mt-3 text-center text-xs text-muted-foreground">Tap a category to see its expenses.</p>
+        )
+      ) : null}
     </ChartCard>
+  );
+}
+
+/** The expenses behind one category, sortable by date or amount; tap one to edit it. */
+function CategoryExpenses({ name, expenses, periodLabel, onClose }: { name: string; expenses: Expense[]; periodLabel: string; onClose: () => void }) {
+  const [sort, setSort] = useState<ExpenseSort>("newest");
+  const sorted = useMemo(() => sortExpenses(expenses, sort), [expenses, sort]);
+  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  return (
+    <section aria-label={`${name} expenses`} className="mt-4 space-y-3 border-t pt-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h4 className="truncate font-semibold">{name}</h4>
+          <p className="text-xs text-muted-foreground">
+            {expenses.length} expense{expenses.length === 1 ? "" : "s"} · <Money amount={total} /> · {periodLabel}
+          </p>
+        </div>
+        <Button type="button" variant="ghost" size="icon" className="size-9 shrink-0 rounded-full" onClick={onClose} aria-label={`Close ${name} expenses`}>
+          <X aria-hidden />
+        </Button>
+      </div>
+      <Segmented<ExpenseSort> name="category-sort" label="Sort expenses" value={sort} onChange={setSort} options={EXPENSE_SORTS.map((s) => ({ value: s, label: EXPENSE_SORT_LABELS[s] }))} />
+      <ul className="-mx-3 space-y-0.5">
+        {sorted.map((e) => (
+          <ExpenseListItem key={e.id} expense={e} showDate />
+        ))}
+      </ul>
+    </section>
   );
 }
 
